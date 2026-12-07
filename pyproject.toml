@@ -1,6 +1,6 @@
 [project]
 name = "tiingo_data"
-version = "0.1.0"
+version = "0.1.1"
 description = "Python client for Tiingo stock and ETF market data"
 readme = "README.md"
 authors = [

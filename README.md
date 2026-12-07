@@ -8,6 +8,14 @@ quotes. Price and quote data are returned as pandas DataFrames.
 The library uses Tiingo's End-of-Day and IEX endpoints. Access and data
 availability depend on your Tiingo account.
 
+## What's new in 0.1.1
+
+Historical prices now follow the layout used by QTAA. Requesting a single
+field such as `adjClose` returns one column per ticker, indexed by date.
+With multiple fields, the result keeps Tiingo's field names and uses a
+`(ticker, date)` index when more than one ticker returns data. Code that
+previously selected a single field and called `unstack("ticker")` can now
+use the returned DataFrame directly.
 
 ## Quick start
 
