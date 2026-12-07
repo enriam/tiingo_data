@@ -10,7 +10,7 @@ availability depend on your Tiingo account.
 
 ## What's new in 0.1.1
 
-Historical prices now follow the layout used by QTAA. Requesting a single
+Historical prices now follow a more intuitive layout. Requesting a single
 field such as `adjClose` returns one column per ticker, indexed by date.
 With multiple fields, the result keeps Tiingo's field names and uses a
 `(ticker, date)` index when more than one ticker returns data. Code that
