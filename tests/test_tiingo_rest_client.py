@@ -167,7 +167,7 @@ class TiingoRESTClientTests(unittest.TestCase):
             frame = client.get_stock_historical(["tlt", "spy"], "daily")
 
         self.assertEqual(
-            frame.index.get_level_values("ticker").tolist(), ["spy"]
+            frame["close"].tolist(), [10.0]
         )
 
     def test_strict_mode_accepts_valid_empty_historical_response(self):
@@ -178,9 +178,9 @@ class TiingoRESTClientTests(unittest.TestCase):
         frame = client.get_stock_historical("spy", "daily", columns=["close"])
 
         self.assertTrue(frame.empty)
-        self.assertEqual(frame.columns.tolist(), ["close"])
+        self.assertEqual(frame.columns.tolist(), ["spy"])
 
-    def test_historical_output_always_uses_ticker_date_multiindex(self):
+    def test_one_historical_field_aligns_ticker_columns_by_date(self):
         first = [
             {"date": "2024-01-02T00:00:00Z", "close": 10.0},
             {"date": "2024-01-03T00:00:00Z", "close": 11.0},
@@ -202,14 +202,14 @@ class TiingoRESTClientTests(unittest.TestCase):
                 columns=["close", "not-a-column"],
             )
 
-        self.assertEqual(frame.index.names, ["ticker", "date"])
-        self.assertEqual(frame.columns.tolist(), ["close"])
+        self.assertEqual(frame.index.name, "date")
+        self.assertEqual(frame.columns.tolist(), ["spy", "tlt"])
         self.assertEqual(
-            frame.loc[
-                ("spy", pd.Timestamp("2024-01-02", tz="UTC")),
-                "close",
-            ],
-            10.0,
+            frame.loc[pd.Timestamp("2024-01-02", tz="UTC")].to_dict(),
+            {"spy": 10.0, "tlt": 20.0},
+        )
+        self.assertTrue(
+            pd.isna(frame.loc[pd.Timestamp("2024-01-03", tz="UTC"), "tlt"])
         )
         self.assertEqual(
             session.calls[0]["params"],
@@ -220,7 +220,7 @@ class TiingoRESTClientTests(unittest.TestCase):
             },
         )
 
-    def test_single_ticker_uses_same_historical_shape(self):
+    def test_single_ticker_and_field_uses_ticker_column(self):
         payload = [{"date": "2024-01-02", "close": 10.0}]
         client, _ = self.make_client([FakeResponse(payload=payload)])
 
@@ -230,8 +230,36 @@ class TiingoRESTClientTests(unittest.TestCase):
             columns=["close"],
         )
 
-        self.assertEqual(frame.index.names, ["ticker", "date"])
-        self.assertEqual(frame.index.get_level_values("ticker").tolist(), ["spy"])
+        self.assertEqual(frame.index.name, "date")
+        self.assertEqual(frame.iloc[0].to_dict(), {"spy": 10.0})
+
+    def test_multiple_fields_keep_field_names(self):
+        fields = ["adjOpen", "adjHigh", "adjLow", "adjClose"]
+        candle = dict(zip(fields, [100, 110, 99, 108]))
+        payload = [{"date": "2024-01-02", **candle}]
+        day = pd.Timestamp("2024-01-02", tz="UTC")
+        for tickers in ("SPY", ["SPY"], ["SPY", "TLT"]):
+            with self.subTest(tickers=tickers):
+                multiple = tickers == ["SPY", "TLT"]
+                responses = [FakeResponse(payload=payload)]
+                if multiple:
+                    responses.append(FakeResponse(payload=payload))
+                client, _ = self.make_client(responses)
+
+                frame = client.get_stock_historical(
+                    tickers, "monthly", columns=fields
+                )
+
+                self.assertEqual(frame.columns.tolist(), fields)
+                if multiple:
+                    self.assertEqual(frame.index.names, ["ticker", "date"])
+                    self.assertEqual(
+                        frame.index.tolist(), [("SPY", day), ("TLT", day)]
+                    )
+                else:
+                    self.assertEqual(frame.index.name, "date")
+                    self.assertEqual(frame.index.tolist(), [day])
+                self.assertEqual(frame.iloc[0].to_dict(), candle)
 
     def test_empty_historical_response_has_stable_schema(self):
         client, _ = self.make_client([FakeResponse(payload=[])])
@@ -243,8 +271,9 @@ class TiingoRESTClientTests(unittest.TestCase):
         )
 
         self.assertTrue(frame.empty)
-        self.assertEqual(frame.index.names, ["ticker", "date"])
-        self.assertEqual(frame.columns.tolist(), ["close"])
+        self.assertIsInstance(frame.index, pd.DatetimeIndex)
+        self.assertEqual(frame.index.name, "date")
+        self.assertEqual(frame.columns.tolist(), ["spy"])
 
     def test_malformed_historical_response_is_ignored_safely(self):
         client, _ = self.make_client(
@@ -259,7 +288,7 @@ class TiingoRESTClientTests(unittest.TestCase):
             )
 
         self.assertTrue(frame.empty)
-        self.assertEqual(frame.index.names, ["ticker", "date"])
+        self.assertEqual(frame.index.name, "date")
 
     def test_ticker_path_is_encoded_and_query_uses_params(self):
         payload = [{"date": "2024-01-02", "close": 10.0}]
@@ -328,7 +357,7 @@ class TiingoRESTClientTests(unittest.TestCase):
             frame = client.get_stock_historical(["spy", "tlt"], "daily")
 
         self.assertEqual(
-            frame.index.get_level_values("ticker").tolist(), ["tlt"]
+            frame["close"].tolist(), [20.0]
         )
 
     def test_tickers_must_be_a_string_or_sequence(self):

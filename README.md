@@ -34,10 +34,9 @@ print(prices.head())
 print(prices["adjClose"].unstack("ticker"))
 ```
 
-The historical DataFrame has a two-level index named `ticker` and `date`,
-even when you request one ticker or one price column. Dates are parsed as
-UTC timestamps. The last line reshapes adjusted closing prices into one
-column per returned ticker and one row per date.
+Historical dates are parsed as UTC timestamps. The last line reshapes
+the multi-field result into one column per ticker. To get that layout
+directly, request only `columns=["adjClose"]`.
 
 ## API overview
 
@@ -46,7 +45,7 @@ All methods are available on `TiingoRESTClient`, imported from `tiingo_data`.
 | Method | Returns |
 | --- | --- |
 | `get_stock_metadata(ticker)` | A dictionary of Tiingo metadata for one ticker. |
-| `get_stock_historical(tickers, frequency, start="", end="", columns=None)` | A DataFrame indexed by `(ticker, date)`. |
+| `get_stock_historical(tickers, frequency, start="", end="", columns=None)` | A DataFrame indexed by `date` or `(ticker, date)`, depending on the fields and tickers returned. |
 | `get_stock_last(tickers, columns=None)` | A DataFrame of the latest available IEX data, indexed by `ticker`. |
 
 ### Historical prices
@@ -62,9 +61,15 @@ All methods are available on `TiingoRESTClient`, imported from `tiingo_data`.
   close and `adjClose` is the adjusted close. Intraday history supports
   `open`, `high`, `low`, `close`, and `volume`.
 
+| Historical selection | Index | Columns |
+| --- | --- | --- |
+| One valid requested field | `date` | Returned ticker symbols in request order, aligned on the union of their dates. |
+| Multiple or default fields, one ticker with data | `date` | Tiingo field names. |
+| Multiple or default fields, multiple tickers with data | `ticker`, `date` | Tiingo field names. |
+
 Prices for multiple tickers are retrieved one ticker at a time. A successful
-response with no observations is valid. An empty historical result still has
-the named two-level index.
+response with no observations is valid. When no ticker returns observations,
+the empty DataFrame uses the layout for the requested tickers and fields.
 
 ### Metadata and latest quotes
 

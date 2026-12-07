@@ -293,9 +293,18 @@ class TiingoRESTClient:
         return valid_columns
 
     @staticmethod
-    def _empty_historical(columns: Sequence[str]) -> pd.DataFrame:
-        """Build an empty historical result with its named ticker/date index."""
-        index = pd.MultiIndex.from_arrays([[], []], names=["ticker", "date"])
+    def _empty_historical(
+        tickers: Sequence[str], columns: Sequence[str]
+    ) -> pd.DataFrame:
+        """Build an empty result matching the requested historical layout."""
+        dates = pd.DatetimeIndex([], tz="UTC", name="date")
+        if len(columns) == 1:
+            return pd.DataFrame(columns=list(tickers), index=dates)
+        index = dates
+        if len(tickers) > 1:
+            index = pd.MultiIndex.from_arrays(
+                [[], dates], names=["ticker", "date"]
+            )
         return pd.DataFrame(columns=list(columns), index=index)
 
     @staticmethod
@@ -352,7 +361,12 @@ class TiingoRESTClient:
         end: str = "",
         columns: Sequence[str] | None = None,
     ) -> pd.DataFrame:
-        """Return historical data indexed consistently by ticker and date."""
+        """Return historical data indexed by UTC date for one ticker or field.
+
+        A single requested field produces one column per returned ticker.
+        Multiple fields keep their names and use a (ticker, date) index when
+        multiple tickers return data.
+        """
         normalized_tickers = self._normalize_tickers(tickers)
 
         if not isinstance(frequency, str):
@@ -415,9 +429,22 @@ class TiingoRESTClient:
             data.append(frame)
             valid_tickers.append(ticker)
 
-        expected_columns = valid_columns or default_columns
         if not data:
-            return self._empty_historical(expected_columns)
+            return self._empty_historical(
+                normalized_tickers, valid_columns or default_columns
+            )
+
+        if len(valid_columns) == 1:
+            prices = pd.concat(
+                [frame.reindex(columns=valid_columns) for frame in data],
+                axis=1,
+                sort=True,
+            )
+            prices.columns = valid_tickers
+            return prices
+
+        if len(data) == 1:
+            return data[0]
 
         return pd.concat(
             data,
